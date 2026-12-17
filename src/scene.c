@@ -33,9 +33,28 @@ static int char_of(u8 *e)
     return d ? F16(d, 0x4c) : -1;
 }
 
+/* Undo our own hiding / event control of the extra member right away
+ * (used when the Trinity move, which drives it, starts). */
+void scene_release_extra(void)
+{
+    u8 *x = g_ev_ent;
+    if (!x || !ent_active(x)) {
+        g_ev_ent = NULL;
+        g_ev_ctl = g_ev_hid = 0;
+        return;
+    }
+    if (g_ev_ctl)
+        x[ENT_EVFLAGS] &= 0xfe;
+    if (g_ev_hid && !(F32(x, ENT_FLAGS) & 1))
+        F32(x, ENT_FLAGS) |= 3;
+    g_ev_ctl = g_ev_hid = 0;
+}
+
 u64 ev_orders_hook(ARGS4)
 {
     u64 r = CALL4(o_ev_orders);
+    if (trinity_scene_override())
+        return r;       /* the Trinity move drives the extra member itself */
     u8 *save = SAVE(), *x;
     int others_hidden = 0, others_steered = 0;
 

@@ -36,7 +36,7 @@ typedef int64_t  s64;
 
 /* ------------------------------------------------------------------ build */
 
-#define KH1PARTY_VERSION "1.0.2"
+#define KH1PARTY_VERSION "1.0.3"
 
 /* -------------------------------------------------------------- addresses */
 
@@ -192,6 +192,11 @@ extern int g_debug;
 void  dbg_start(void);
 void  dbg_frame(void);
 long  veh(void *ep);
+
+/* trinity.c / scene.c */
+int  install_trinity(void);
+int  trinity_scene_override(void);
+void scene_release_extra(void);
 
 /* party.c / ai.c / hud.c / scene.c shared state */
 extern s32  g_gauge_flags[3];
