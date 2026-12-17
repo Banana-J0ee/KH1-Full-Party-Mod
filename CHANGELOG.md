@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.3-epic
+
+Epic Games Store build of 1.0.3.
+
+## 1.0.3
+
+Fixes
+- Trinity marks now work when Donald or Goofy is the extra (4th) member.
+  Every Trinity mark only checked friend slots 1 and 2 before offering the
+  Trinity command; for that check only, the extra member now counts. The
+  Trinity move finds Donald and Goofy by character, so the extra member takes
+  part, and it is no longer hidden while the move plays. All other party
+  checks in the game's scripts are unchanged.
+
 ## 1.0.2-epic
 
 Port of 1.0.2 to the Epic Games Store release. Same features and fixes as
