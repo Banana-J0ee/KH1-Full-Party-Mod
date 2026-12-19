@@ -16,7 +16,7 @@ static u8 g_gauge_tpl[0xdf0];
 static u8 g_tpl_ok;
 
 int g_hud_dx = -68, g_hud_dy = -20, g_hud_shift = 20;
-int g_mf_x0 = 2025, g_mf_step = 78, g_mf_pct = 80, g_mf_dy = 23;
+int g_mf_x0 = 2025, g_mf_step = 78, g_mf_pct = 80, g_mf_dy = 14;
 __attribute__((aligned(16))) float g_menu_x4[4];
 
 #define GAUGE_TPL   0x28135e0     /* friend gauge (index 2) used as template */
