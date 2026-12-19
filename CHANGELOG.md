@@ -21,6 +21,12 @@ Fixes
   member). When a heal sequence runs and one of its targets is the part meant
   for the extra member's character, the extra member is healed. Nothing is
   attached, so scenes are unchanged.
+- Helper spots work with the helper as the extra member: the Cave of Wonders
+  spots that need Aladdin (including the Treasure Room) and the Hollow Bastion
+  spots that need Beast. In those rooms only, the room's "is the helper here"
+  check counts the extra member, and while the helper's event controls the
+  extra member the mod no longer hides it. Other checks and scenes are
+  unchanged.
 
 Changes
 - Pause menu: with four party members, the walking figures sit about 3%

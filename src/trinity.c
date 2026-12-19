@@ -106,6 +106,112 @@ static int reserve_completes_trinity(void)
     return a == 3 - r || b == 3 - r;
 }
 
+/* ---------------------------------------------------------- helper gates
+ *
+ * A few rooms have a spot that needs a particular friend (Aladdin in the
+ * Cave of Wonders, Beast in Hollow Bastion). Their script keeps a "helper is
+ * here" flag up to date with
+ *
+ *   push 1; native 281; pop A; push 2; native 281; pop B;
+ *   push A; push X; eq; push B; push X; eq; or; jz;    (or X before A)
+ *   push 1; pop F; jmp; push 0; pop F
+ *
+ * and the spot's reaction command plays the helper's event only when F is
+ * set. In those rooms only, when X is the 4th member, slot 1 reads as X in
+ * that block. The event then attaches a script thread to the 4th member (by
+ * character), and while a thread holds it the scene code leaves it alone. */
+
+#define RVA_WORLD    0x233fe84u           /* current world (8 Agrabah, 15 Hollow Bastion) */
+#define RVA_ROOM     0x233fe8cu           /* current room, file number - 1 */
+#define THREADS_MAIN 0x2382ad0u           /* script threads of the room program */
+#define THREADS_MAIN_N 0x237f4e4u
+#define THREADS_SUB  0x23902d0u           /* script threads of a running sub-program */
+#define THREADS_SUB_N 0x237f4e8u
+#define THREAD_SIZE  0x360
+
+static int g_help_released;
+
+/* Helper character of the gate in the current room, or -1. */
+static int helper_char(void)
+{
+    u32 w = G32(RVA_WORLD), r = G32(RVA_ROOM);
+    if (w == 8 && r >= 11 && r <= 13)       /* al12-al14: Cave of Wonders */
+        return 5;                            /* Aladdin */
+    if (w == 15 && r >= 8 && r <= 10)       /* pc09-pc11 */
+        return 9;                            /* Beast */
+    return -1;
+}
+
+static u32 push_of_pop(u32 op)
+{
+    switch (op) {
+    case 11: return 10;                      /* local */
+    case 13: return 12;                      /* byte */
+    case 15: return 14;                      /* word */
+    case 17: return 16;                      /* dword */
+    default: return 0;
+    }
+}
+
+/* code[k] starts the helper-flag block: returns X, or -1. */
+static int helper_flag_char(const u32 *code, int k)
+{
+    u32 a, b, pA, pB, x, f;
+    if (k < 0 || code[k] != W(1, OP_PUSH) || code[k + 1] != W(281, OP_NATIVE) ||
+        code[k + 3] != W(2, OP_PUSH) || code[k + 4] != W(281, OP_NATIVE))
+        return -1;
+    a = code[k + 2]; b = code[k + 5];
+    if (!push_of_pop(WOP(a)) || WOP(b) != WOP(a))
+        return -1;
+    pA = W(WARG(a), push_of_pop(WOP(a)));
+    pB = W(WARG(b), push_of_pop(WOP(b)));
+    if (code[k + 6] == pA && code[k + 9] == pB && code[k + 10] == code[k + 7])
+        x = code[k + 7];
+    else if (code[k + 7] == pA && code[k + 10] == pB && code[k + 9] == code[k + 6])
+        x = code[k + 6];
+    else
+        return -1;
+    if (WOP(x) != OP_PUSH || code[k + 8] != W(AR_EQ, OP_ARITH) || code[k + 11] != W(AR_EQ, OP_ARITH) ||
+        code[k + 12] != W(AR_OR, OP_ARITH) || WOP(code[k + 13]) != 3 || code[k + 14] != W(1, OP_PUSH))
+        return -1;
+    f = code[k + 15];
+    if (!push_of_pop(WOP(f)) || WOP(code[k + 16]) != 2 || code[k + 17] != W(0, OP_PUSH) || code[k + 18] != f)
+        return -1;
+    return (int)WARG(x);
+}
+
+/* Is a script thread of the room (or of a running sub-program) attached to e? */
+static int thread_holds(u8 *e)
+{
+    static const u32 banks[2][2] = { { THREADS_MAIN, THREADS_MAIN_N }, { THREADS_SUB, THREADS_SUB_N } };
+    for (int b = 0; b < 2; b++) {
+        s32 n = (s32)G32(banks[b][1]);
+        u8 *t = A(banks[b][0]);
+        for (s32 i = 0; i < n && i < 128; i++)
+            if (*(u8 **)(t + i * THREAD_SIZE + 0x08) == e)
+                return 1;
+    }
+    return 0;
+}
+
+/* Scene code: 1 while a helper gate's script thread holds the 4th member. */
+static int helper_scene_override(void)
+{
+    u8 *e = SLOT3();
+    int hc = helper_char();
+    if (hc < 0 || !e || !ent_active(e) || !SAVE() || PARTY_LIST(3) != hc || !thread_holds(e)) {
+        g_help_released = 0;
+        return 0;
+    }
+    if (!g_help_released) {
+        scene_release_extra();
+        g_help_released = 1;
+        if (g_debug)
+            logf_("helper gate: script holds the 4th member (char %d); scenes leave it alone", hc);
+    }
+    return 1;
+}
+
 static u64 n281_hook(u8 *t)
 {
     s32 *top = (s32 *)(t + TH_STACK) + *(s32 *)(t + TH_SP);
@@ -117,6 +223,15 @@ static u64 n281_hook(u8 *t)
             if (g_debug && *top != n)
                 logf_("trinity: slot %d reads as %s (4th member)", n, n == 1 ? "Donald" : "Goofy");
             *top = n;           /* 1 = Donald, 2 = Goofy */
+        }
+    }
+    if (n == 1 && SAVE()) {
+        int hc = helper_char();
+        const u32 *code = *(const u32 **)(t + TH_CODE);
+        if (hc > 0 && PARTY_LIST(3) == hc && code && helper_flag_char(code, *(s32 *)(t + TH_PC) - 1) == hc) {
+            if (g_debug && *top != hc)
+                logf_("helper gate: slot 1 reads as char %d (4th member)", hc);
+            *top = hc;
         }
     }
     return r;
@@ -144,6 +259,8 @@ static u64 n126_hook(u8 *t)
 int trinity_scene_override(void)
 {
     int running;
+    if (helper_scene_override())
+        return 1;
     if (!g_tri_state)
         return 0;
     running = G32(RVA_SUBPROG) != 0;
