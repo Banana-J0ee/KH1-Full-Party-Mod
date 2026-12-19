@@ -16,9 +16,11 @@ Fixes
 - Room-script full heals now reach the extra member. Each party character's
   room-script part only attaches to that character when it is in friend slot
   1 or 2, so a heal aimed at it (for example after the Unknown in the Chapel)
-  did nothing when that character was the extra member. When such a heal
-  runs on an unattached part meant for the extra member's character, the
-  extra member is healed. Nothing is attached, so scenes are unchanged.
+  did nothing when that character was the extra member, and most heal
+  sequences skip the character who "sits out" (with four members, the extra
+  member). When a heal sequence runs and one of its targets is the part meant
+  for the extra member's character, the extra member is healed. Nothing is
+  attached, so scenes are unchanged.
 
 Changes
 - Pause menu: with four party members, the walking figures sit about 3%

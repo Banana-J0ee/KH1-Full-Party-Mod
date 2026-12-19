@@ -172,10 +172,12 @@ int trinity_scene_override(void)
  *
  * With X as the 4th member the thread stays unattached, so when the room
  * later fully heals that thread's character (native 571, e.g. after the
- * Unknown in the Chapel) nothing happens. The attach itself is left alone
+ * Unknown in the Chapel) nothing happens; often the heal of the character
+ * who "sits out" is skipped outright. The attach itself is left alone
  * (attaching would let the room's scenes move the 4th member); native 571
- * is wrapped instead: if the thread it heals is unattached and its attach
- * block names the 4th member's character, the 4th member is healed. */
+ * is wrapped instead: when a heal sequence runs and one of its targets is
+ * an unattached thread whose attach block names the 4th member's character,
+ * the 4th member is healed. */
 
 #define N571_FN      0x1b12d0u            /* native 571: full heal of thread n's character */
 #define THREAD_REC   0x1c2ee0u            /* (bank flag, n) -> thread record of the running program */
@@ -187,6 +189,7 @@ int trinity_scene_override(void)
 #define OP_PUSHB     12
 #define OP_POPB      13
 #define OP_JZ        3
+#define OP_PUSH2     21
 
 static NativeFn o_n571;
 
@@ -225,18 +228,41 @@ static int attach_block_char(const u32 *code)
     return -1;
 }
 
+/* Is thread n of the running program a party thread meant for character c? */
+static int thread_is_for(u8 *caller, s32 n, int c)
+{
+    u8 *rec = FN(THREAD_REC, u8 *, int, int)((*(u32 *)(caller + TH_FLAGS) >> 5) & 1, n);
+    const u32 *code;
+    if (!rec || *(u8 **)(rec + TH_ENTITY))
+        return 0;                       /* attached: the game heals it itself */
+    code = *(const u32 **)(rec + TH_CODE);
+    return code && attach_block_char(code) == c;
+}
+
+/* A heal sequence heals each party thread in turn, often skipping the
+ * character who "sits out" (push X; push <sitting-out byte>; ne; jz; push n;
+ * native 571), which with the 4th member is that member. When any heal of
+ * the sequence runs, every heal target in the current segment is checked,
+ * skipped ones included. */
 static u64 n571_hook(u8 *t)
 {
-    s32 n = ((s32 *)(t + TH_STACK))[*(s32 *)(t + TH_SP)];
-    u8 *e = SLOT3(), *rec;
+    u8 *e = SLOT3();
     if (e && ent_active(e) && SAVE() && PARTY_LIST(3) != 0xff) {
-        rec = FN(THREAD_REC, u8 *, int, int)((*(u32 *)(t + TH_FLAGS) >> 5) & 1, n);
-        if (rec && !*(u8 **)(rec + TH_ENTITY)) {
-            const u32 *code = *(const u32 **)(rec + TH_CODE);
-            if (code && attach_block_char(code) == PARTY_LIST(3)) {
+        const u32 *code = *(const u32 **)(t + TH_CODE);
+        int pc = *(s32 *)(t + TH_PC), c = PARTY_LIST(3), lo = pc, hi = pc;
+        while (lo > 0 && pc - lo < SCAN_MAX && WOP(code[lo - 1]) != OP_END)
+            lo--;
+        while (hi - pc < SCAN_MAX && WOP(code[hi]) != OP_END)
+            hi++;
+        for (int k = lo + 1; k < hi; k++) {
+            if (code[k] != W(571, OP_NATIVE) || (WOP(code[k - 1]) != OP_PUSH && WOP(code[k - 1]) != OP_PUSH2))
+                continue;
+            s32 n = (s32)WARG(code[k - 1]);
+            if (thread_is_for(t, n, c)) {
                 FN(FULL_HEAL, void, u8 *)(e);
                 if (g_debug)
-                    logf_("scripted heal: thread %d is the 4th member's (char %d), healed", n, PARTY_LIST(3));
+                    logf_("scripted heal: thread %d is the 4th member's (char %d), healed", n, c);
+                break;
             }
         }
     }
