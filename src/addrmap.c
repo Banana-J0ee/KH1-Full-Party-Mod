@@ -10,6 +10,7 @@ int g_unmapped;
 
 typedef struct { u32 lo, hi; s32 d; } MapRange;
 static const MapRange g_map[] = {
+    { 0x00d4af0, 0x00d4af1, -0x80 },
     { 0x0192170, 0x0192171, -0x2150 },
     { 0x0192260, 0x0192261, -0x2150 },
     { 0x01a7912, 0x01a7913, -0x22c0 },
