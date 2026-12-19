@@ -16,7 +16,7 @@ static u8 g_gauge_tpl[0xdf0];
 static u8 g_tpl_ok;
 
 int g_hud_dx = -68, g_hud_dy = -20, g_hud_shift = 20;
-int g_mf_x0 = 2025, g_mf_step = 78, g_mf_pct = 80;
+int g_mf_x0 = 2025, g_mf_step = 78, g_mf_pct = 80, g_mf_dy = 45;
 __attribute__((aligned(16))) float g_menu_x4[4];
 
 #define GAUGE_TPL   0x28135e0     /* friend gauge (index 2) used as template */
@@ -417,8 +417,9 @@ u64 h_item_tail(Ctx *c)
 
 /* ------------------------------------------------------------- party menu */
 
-/* Party menu with four figures: scale the figures down (g_mf_pct) and lay
- * them out from g_mf_x0 in steps of g_mf_step. */
+/* Party menu with four figures: scale the figures down (g_mf_pct), lay
+ * them out from g_mf_x0 in steps of g_mf_step and raise them by g_mf_dy
+ * screen units (the screen is about 448 units tall). */
 void hud_menu_rebuild(void)
 {
     float s = g_mf_pct > 0 ? (float)g_mf_pct / 100.0f : 1.0f;
@@ -444,6 +445,10 @@ u64 h_menu_x(Ctx *c)
 {
     u64 n = c->rax;
     c->rax = n == 4 ? (u64)g_menu_x4 : G64(0x52b0e8 + n * 8);
+    /* The figure's screen y centre is already on the stack as the 6th
+     * argument of the projection set-up (0xd4af0); smaller is higher. */
+    if (n == 4)
+        FF(CTX_RSP(c), 0x28) -= (float)g_mf_dy;
     return (u64)A(0x2dbc7d);
 }
 

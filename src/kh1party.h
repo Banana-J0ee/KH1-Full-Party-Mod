@@ -203,7 +203,7 @@ extern s32  g_gauge_flags[3];
 #define g_gauge_on (g_gauge_flags[1])
 extern int  g_summoning;
 extern u8   g_ai_ready, g_ai_cur;
-extern int  g_hud_dx, g_hud_dy, g_hud_shift, g_mf_x0, g_mf_step, g_mf_pct;
+extern int  g_hud_dx, g_hud_dy, g_hud_shift, g_mf_x0, g_mf_step, g_mf_pct, g_mf_dy;
 extern float g_menu_x4[4];
 
 u8  *party_find_ent_by_char(int ch);

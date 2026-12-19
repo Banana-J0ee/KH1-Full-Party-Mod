@@ -10,6 +10,10 @@ Fixes
   part, and it is no longer hidden while the move plays. All other party
   checks in the game's scripts are unchanged.
 
+Changes
+- Pause menu: with four party members, the walking figures sit about 10%
+  of the screen higher.
+
 ## 1.0.2
 
 Fixes

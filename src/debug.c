@@ -11,7 +11,7 @@
  *     call <rva> [a b c d]  call a game function on the main thread
  *     sleep <ms>            ?party          party / slot / AI state
  *     setparty f1 f2 rsv    party list      warp <world> <room>
- *     hudpos dx dy shift    menufig x0 step pct      table [all]
+ *     hudpos dx dy shift    menufig x0 step pct [dy] table [all]
  *   <addr> is an RVA in the game, xADDR an absolute address, and leading
  *   '*'s dereference (e.g. **2868ba0+48e).
  */
@@ -256,9 +256,10 @@ static void run_command(char *line)
     } else if (!strcmp(cmd, "hudpos")) {
         sscanf(args, "%d %d %d", &g_hud_dx, &g_hud_dy, &g_hud_shift);
     } else if (!strcmp(cmd, "menufig")) {
-        sscanf(args, "%d %d %d", &g_mf_x0, &g_mf_step, &g_mf_pct);
+        sscanf(args, "%d %d %d %d", &g_mf_x0, &g_mf_step, &g_mf_pct, &g_mf_dy);
         hud_menu_rebuild();
-        logf_("  menufig x0=%d step=%d scale=%d%% count=%d", g_mf_x0, g_mf_step, g_mf_pct, G32(0x2e1f570));
+        logf_("  menufig x0=%d step=%d scale=%d%% dy=%d count=%d", g_mf_x0, g_mf_step, g_mf_pct, g_mf_dy,
+              G32(0x2e1f570));
     } else if (!strcmp(cmd, "table")) {
         cmd_table(args);
     } else {
