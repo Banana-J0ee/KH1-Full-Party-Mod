@@ -9,6 +9,12 @@ Fixes
   Trinity move finds Donald and Goofy by character, so the extra member takes
   part, and it is no longer hidden while the move plays. All other party
   checks in the game's scripts are unchanged.
+- Room-script full heals now reach the extra member. Each party character's
+  room-script part only attaches to that character when it is in friend slot
+  1 or 2, so a heal aimed at it (for example after the Unknown in the Chapel)
+  did nothing when that character was the extra member. When such a heal
+  runs on an unattached part meant for the extra member's character, the
+  extra member is healed. Nothing is attached, so scenes are unchanged.
 
 Changes
 - Pause menu: with four party members, the walking figures sit about 3%

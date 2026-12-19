@@ -17,7 +17,10 @@
  * The Trinity move itself (script program 50, started with native 126) finds
  * Sora, Donald and Goofy by character, so it picks up the 4th member's body.
  * While it runs, the scene code must not hide or freeze the 4th member
- * (scene.c asks trinity_scene_override()). */
+ * (scene.c asks trinity_scene_override()).
+ *
+ * The same room-script slot check also decides which script threads attach
+ * to the party characters; see "scripted heals" below. */
 #include <windows.h>
 #include "kh1party.h"
 
@@ -157,6 +160,89 @@ int trinity_scene_override(void)
     return 1;
 }
 
+/* ---------------------------------------------------------- scripted heals
+ *
+ * Room scripts give each party character its own script thread, and that
+ * thread attaches to its character only if the character is a regular
+ * friend. The block, at the start of the thread (segment 1):
+ *
+ *   push 1; native 281; pop A; push 2; native 281; pop B;
+ *   push X; push A; eq; push X; push B; eq; or; jz +3;   (or A before X)
+ *   push <party id>; native 10            (attach)
+ *
+ * With X as the 4th member the thread stays unattached, so when the room
+ * later fully heals that thread's character (native 571, e.g. after the
+ * Unknown in the Chapel) nothing happens. The attach itself is left alone
+ * (attaching would let the room's scenes move the 4th member); native 571
+ * is wrapped instead: if the thread it heals is unattached and its attach
+ * block names the 4th member's character, the 4th member is healed. */
+
+#define N571_FN      0x1b12d0u            /* native 571: full heal of thread n's character */
+#define THREAD_REC   0x1c2ee0u            /* (bank flag, n) -> thread record of the running program */
+#define FULL_HEAL    0x2a56f0u            /* full heal of an entity */
+#define TH_ENTITY    0x08                 /* thread: attached entity */
+#define TH_FLAGS     0x33c                /* thread: bit 5 = which thread bank native 571 uses */
+#define OP_PUSHV_    10
+#define OP_POPV_     11
+#define OP_PUSHB     12
+#define OP_POPB      13
+#define OP_JZ        3
+
+static NativeFn o_n571;
+
+/* Character named by the "attach if regular friend" block in the first two
+ * segments of this thread's code, or -1. */
+static int attach_block_char(const u32 *code)
+{
+    int ends = 0;
+    for (int k = 0; k < 400 && ends < 2; k++) {
+        u32 w = code[k];
+        if (WOP(w) == OP_END) {
+            ends++;
+            continue;
+        }
+        if (w != W(1, OP_PUSH) || code[k + 1] != W(281, OP_NATIVE) || code[k + 3] != W(2, OP_PUSH) ||
+            code[k + 4] != W(281, OP_NATIVE))
+            continue;
+        u32 popA = code[k + 2], popB = code[k + 5];
+        u32 pushop = WOP(popA) == OP_POPB ? OP_PUSHB : WOP(popA) == OP_POPV_ ? OP_PUSHV_ : 0;
+        if (!pushop || WOP(popB) != WOP(popA))
+            continue;
+        /* each comparison either "push X; push A" or "push A; push X" */
+        u32 pA = W(WARG(popA), pushop), pB = W(WARG(popB), pushop), x;
+        if (code[k + 7] == pA && code[k + 9] == code[k + 6] && code[k + 10] == pB)
+            x = code[k + 6];
+        else if (code[k + 6] == pA && code[k + 9] == pB && code[k + 10] == code[k + 7])
+            x = code[k + 7];
+        else
+            continue;
+        if (WOP(x) != OP_PUSH || code[k + 8] != W(AR_EQ, OP_ARITH) || code[k + 11] != W(AR_EQ, OP_ARITH) ||
+            code[k + 12] != W(AR_OR, OP_ARITH) || WOP(code[k + 13]) != OP_JZ ||
+            WOP(code[k + 14]) != OP_PUSH || (WARG(code[k + 14]) >> 16) != 3 || code[k + 15] != W(10, OP_NATIVE))
+            continue;
+        return (int)WARG(x);
+    }
+    return -1;
+}
+
+static u64 n571_hook(u8 *t)
+{
+    s32 n = ((s32 *)(t + TH_STACK))[*(s32 *)(t + TH_SP)];
+    u8 *e = SLOT3(), *rec;
+    if (e && ent_active(e) && SAVE() && PARTY_LIST(3) != 0xff) {
+        rec = FN(THREAD_REC, u8 *, int, int)((*(u32 *)(t + TH_FLAGS) >> 5) & 1, n);
+        if (rec && !*(u8 **)(rec + TH_ENTITY)) {
+            const u32 *code = *(const u32 **)(rec + TH_CODE);
+            if (code && attach_block_char(code) == PARTY_LIST(3)) {
+                FN(FULL_HEAL, void, u8 *)(e);
+                if (g_debug)
+                    logf_("scripted heal: thread %d is the 4th member's (char %d), healed", n, PARTY_LIST(3));
+            }
+        }
+    }
+    return o_n571(t);
+}
+
 /* Swap the two native-table entries for the wrappers. */
 static int hook_native(u32 index, u32 fn_rva, void *wrapper, NativeFn *orig, const char *name)
 {
@@ -168,5 +254,6 @@ static int hook_native(u32 index, u32 fn_rva, void *wrapper, NativeFn *orig, con
 int install_trinity(void)
 {
     return hook_native(281, N281_FN, (void *)n281_hook, &o_n281, "native 281 (trinity)") &&
-           hook_native(126, N126_FN, (void *)n126_hook, &o_n126, "native 126 (trinity)");
+           hook_native(126, N126_FN, (void *)n126_hook, &o_n126, "native 126 (trinity)") &&
+           hook_native(571, N571_FN, (void *)n571_hook, &o_n571, "native 571 (scripted heal)");
 }
