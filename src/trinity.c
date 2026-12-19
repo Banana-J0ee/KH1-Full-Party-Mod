@@ -173,10 +173,11 @@ int trinity_scene_override(void)
  * With X as the 4th member the thread stays unattached, so when the room
  * later fully heals that thread's character (native 571, e.g. after the
  * Unknown in the Chapel) nothing happens; often the heal of the character
- * who "sits out" is skipped outright. The attach itself is left alone
+ * who "sits out" (party list slot 3) is skipped outright, and its thread is
+ * attached to a stand-in model for the room's scenes instead. The attach itself is left alone
  * (attaching would let the room's scenes move the 4th member); native 571
  * is wrapped instead: when a heal sequence runs and one of its targets is
- * an unattached thread whose attach block names the 4th member's character,
+ * a thread whose attach block names the 4th member's character,
  * the 4th member is healed. */
 
 #define N571_FN      0x1b12d0u            /* native 571: full heal of thread n's character */
@@ -233,15 +234,18 @@ static int thread_is_for(u8 *caller, s32 n, int c)
 {
     u8 *rec = FN(THREAD_REC, u8 *, int, int)((*(u32 *)(caller + TH_FLAGS) >> 5) & 1, n);
     const u32 *code;
-    if (!rec || *(u8 **)(rec + TH_ENTITY))
-        return 0;                       /* attached: the game heals it itself */
+    if (!rec)
+        return 0;
+    /* Attachment is not checked: with the 4th member sitting out, its
+     * thread is unattached or attached to a stand-in model for scenes. */
     code = *(const u32 **)(rec + TH_CODE);
     return code && attach_block_char(code) == c;
 }
 
 /* A heal sequence heals each party thread in turn, often skipping the
  * character who "sits out" (push X; push <sitting-out byte>; ne; jz; push n;
- * native 571), which with the 4th member is that member. When any heal of
+ * native 571). The scripts read "sits out" from party list slot 3
+ * (native 281(3)), i.e. the 4th member. When any heal of
  * the sequence runs, every heal target in the current segment is checked,
  * skipped ones included. */
 static u64 n571_hook(u8 *t)
