@@ -118,18 +118,16 @@ static int reserve_completes_trinity(void)
  *
  * and the spot's reaction command plays the helper's event only when F is
  * set. In those rooms only, when X is the 4th member, slot 1 reads as X in
- * that block. The event then attaches a script thread to the 4th member (by
- * character), and while a thread holds it the scene code leaves it alone. */
+ * that block. The event attaches a script thread to the helper by
+ * character, which finds the 4th member; from the moment the spot is used
+ * until the event ends the scene code leaves the 4th member to the event. */
 
 #define RVA_WORLD    0x233fe84u           /* current world (8 Agrabah, 15 Hollow Bastion) */
 #define RVA_ROOM     0x233fe8cu           /* current room, file number - 1 */
-#define THREADS_MAIN 0x2382ad0u           /* script threads of the room program */
-#define THREADS_MAIN_N 0x237f4e4u
-#define THREADS_SUB  0x23902d0u           /* script threads of a running sub-program */
-#define THREADS_SUB_N 0x237f4e8u
-#define THREAD_SIZE  0x360
+#define N455_FN      0x1af640u            /* native 455: reaction command just used */
+#define HELPER_CMD   100                  /* the helper spots' reaction command */
 
-static int g_help_released;
+static NativeFn o_n455;
 
 /* Helper character of the gate in the current room, or -1. */
 static int helper_char(void)
@@ -180,36 +178,55 @@ static int helper_flag_char(const u32 *code, int k)
     return (int)WARG(x);
 }
 
-/* Is a script thread of the room (or of a running sub-program) attached to e? */
-static int thread_holds(u8 *e)
+/* Are the regular friends in a scene (steered or hidden by the event)? */
+static int friends_in_scene(void)
 {
-    static const u32 banks[2][2] = { { THREADS_MAIN, THREADS_MAIN_N }, { THREADS_SUB, THREADS_SUB_N } };
-    for (int b = 0; b < 2; b++) {
-        s32 n = (s32)G32(banks[b][1]);
-        u8 *t = A(banks[b][0]);
-        for (s32 i = 0; i < n && i < 128; i++)
-            if (*(u8 **)(t + i * THREAD_SIZE + 0x08) == e)
-                return 1;
+    for (int i = 1; i <= 2; i++) {
+        u8 *o = PARTY(i);
+        if (o && ent_active(o) && ((F32(o, ENT_EVFLAGS) & 1) || !(F32(o, ENT_FLAGS) & 1)))
+            return 1;
     }
     return 0;
 }
 
-/* Scene code: 1 while a helper gate's script thread holds the 4th member. */
+/* The helper's event starts when the spot's reaction command is used
+ * (native 455 reports it to the script). From then until the friends leave
+ * the event, the scene code leaves the 4th member to the event script, so
+ * the event can attach, show and steer it. State 1: command used, waiting
+ * for the event; 2: event running. */
+static int g_help_state, g_help_frames;
+
 static int helper_scene_override(void)
 {
-    u8 *e = SLOT3();
-    int hc = helper_char();
-    if (hc < 0 || !e || !ent_active(e) || !SAVE() || PARTY_LIST(3) != hc || !thread_holds(e)) {
-        g_help_released = 0;
+    if (!g_help_state)
+        return 0;
+    g_help_frames++;
+    if (g_help_state == 1 && friends_in_scene())
+        g_help_state = 2;
+    if ((g_help_state == 1 && g_help_frames > 300) || (g_help_state == 2 && !friends_in_scene()) ||
+        g_help_frames > 60 * 120) {
+        g_help_state = 0;
+        if (g_debug)
+            logf_("helper gate: event over");
         return 0;
     }
-    if (!g_help_released) {
-        scene_release_extra();
-        g_help_released = 1;
-        if (g_debug)
-            logf_("helper gate: script holds the 4th member (char %d); scenes leave it alone", hc);
-    }
     return 1;
+}
+
+static u64 n455_hook(u8 *t)
+{
+    u64 r = o_n455(t);
+    s32 cmd = ((s32 *)(t + TH_STACK))[*(s32 *)(t + TH_SP)];
+    int hc;
+    if (cmd == HELPER_CMD && !g_help_state && SAVE() && (hc = helper_char()) > 0 && PARTY_LIST(3) == hc &&
+        SLOT3() && ent_active(SLOT3())) {
+        scene_release_extra();
+        g_help_state = 1;
+        g_help_frames = 0;
+        if (g_debug)
+            logf_("helper gate: spot used with the helper (char %d) as 4th member", hc);
+    }
+    return r;
 }
 
 static u64 n281_hook(u8 *t)
@@ -402,5 +419,6 @@ int install_trinity(void)
 {
     return hook_native(281, N281_FN, (void *)n281_hook, &o_n281, "native 281 (trinity)") &&
            hook_native(126, N126_FN, (void *)n126_hook, &o_n126, "native 126 (trinity)") &&
-           hook_native(571, N571_FN, (void *)n571_hook, &o_n571, "native 571 (scripted heal)");
+           hook_native(571, N571_FN, (void *)n571_hook, &o_n571, "native 571 (scripted heal)") &&
+           hook_native(455, N455_FN, (void *)n455_hook, &o_n455, "native 455 (helper gate)");
 }
