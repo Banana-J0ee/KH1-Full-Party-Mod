@@ -20,8 +20,8 @@ Fixes
 - Helper spots work with the helper as the extra member: the Cave of Wonders
   spots that need Aladdin (including the Treasure Room) and the Hollow Bastion
   spots that need Beast. In those rooms only, the room's "is the helper here"
-  check counts the extra member, and while the helper's event controls the
-  extra member the mod no longer hides it. Other checks and scenes are
+  check counts the extra member, and from the moment the spot is used until
+  the helper's event ends the mod leaves the extra member to the event. Other checks and scenes are
   unchanged.
 
 Changes
