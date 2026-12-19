@@ -11,7 +11,7 @@ Fixes
   checks in the game's scripts are unchanged.
 
 Changes
-- Pause menu: with four party members, the walking figures sit about 5%
+- Pause menu: with four party members, the walking figures sit about 3%
   of the screen higher.
 
 ## 1.0.2
