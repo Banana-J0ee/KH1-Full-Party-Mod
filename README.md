@@ -57,8 +57,8 @@ keep.
 - Room scripts ask "who is in friend slot 1 / 2?" (about 1200 places, mostly
   cutscenes and events) and never look at the extra member, so it is left out
   of those (for example the Cave of Wonders command that needs Aladdin, or
-  Jack's lines in Halloween Town events). Trinity marks are the exception
-  (fixed in 1.0.3).
+  Jack's lines in Halloween Town events). Trinity marks and room-script full
+  heals are the exceptions (fixed in 1.0.3).
 
 ## Building from source
 
